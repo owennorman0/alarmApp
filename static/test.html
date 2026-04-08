@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Classifier Tester</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600&family=Space+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0c; --surface: #111116; --border: #1e1e28; --dim: #3a3a4a;
+    --text: #c8c8d4; --bright: #eeeef4; --accent: #6ee7b7;
+    --wake: #f87171; --sleep: #60a5fa;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; padding: 2rem 1rem;
+  }
+  h1 {
+    font-family: 'Space Mono', monospace; font-size: 1.4rem;
+    color: var(--bright); letter-spacing: 0.08em; margin-bottom: 0.3rem;
+  }
+  .subtitle { font-size: 0.7rem; color: var(--dim); margin-bottom: 2rem; letter-spacing: 0.1em; }
+  .back-link { font-size: 0.7rem; color: var(--dim); margin-bottom: 1.5rem; text-decoration: none; }
+  .back-link:hover { color: var(--accent); }
+
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 500px;
+    margin-bottom: 1.5rem;
+  }
+  .panel-title {
+    font-size: 0.65rem; color: var(--dim); letter-spacing: 0.15em;
+    text-transform: uppercase; margin-bottom: 1rem;
+  }
+
+  .field { margin-bottom: 1rem; }
+  .field label {
+    display: block; font-size: 0.7rem; color: var(--dim);
+    letter-spacing: 0.1em; margin-bottom: 0.3rem;
+  }
+  .field input[type="number"], .field select {
+    width: 100%; background: var(--bg); border: 1px solid var(--border);
+    color: var(--bright); font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.9rem; padding: 0.5rem 0.7rem; border-radius: 6px; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field .hint { font-size: 0.6rem; color: var(--dim); margin-top: 0.2rem; }
+
+  .threshold-row { display: flex; align-items: center; gap: 0.8rem; }
+  .threshold-row input[type="range"] {
+    flex: 1; accent-color: var(--accent); cursor: pointer;
+  }
+  .threshold-row .val {
+    font-size: 0.9rem; color: var(--accent); min-width: 3rem; text-align: right;
+  }
+
+  .btn {
+    width: 100%; padding: 0.7rem; background: var(--accent); color: var(--bg);
+    font-family: 'IBM Plex Mono', monospace; font-weight: 600;
+    font-size: 0.85rem; border: none; border-radius: 8px;
+    cursor: pointer; letter-spacing: 0.1em; margin-top: 0.5rem;
+  }
+  .btn:hover { opacity: 0.9; }
+
+  /* Result */
+  .result {
+    text-align: center; padding: 1.5rem;
+  }
+  .result .label {
+    font-family: 'Space Mono', monospace; font-size: 2.5rem; font-weight: 700;
+  }
+  .result .label.wake { color: var(--wake); }
+  .result .label.normal { color: var(--sleep); }
+  .result .meta { font-size: 0.7rem; color: var(--dim); margin-top: 0.5rem; }
+
+  /* Samples */
+  .samples { display: flex; flex-direction: column; gap: 0.6rem; }
+  .sample-btn {
+    background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.7rem; padding: 0.6rem 0.8rem; border-radius: 6px;
+    cursor: pointer; text-align: left; transition: border-color 0.2s;
+  }
+  .sample-btn:hover { border-color: var(--accent); }
+  .sample-btn .sample-label {
+    font-weight: 600; margin-bottom: 0.2rem;
+  }
+  .sample-btn .sample-vals { color: var(--dim); font-size: 0.65rem; }
+</style>
+</head>
+<body>
+
+<a href="/" class="back-link">← back to clock</a>
+<h1>CLASSIFIER TESTER</h1>
+<p class="subtitle">test the ensemble models with raw feature values</p>
+
+<!-- Features -->
+<div class="panel">
+  <div class="panel-title">Features</div>
+
+  <div class="field">
+    <label>osat (SpO2 %)</label>
+    <input type="number" id="osat" step="0.1" value="97.0">
+    <div class="hint">blood oxygen saturation, typically 94–100</div>
+  </div>
+
+  <div class="field">
+    <label>hrExpandZ (heart rate z-score)</label>
+    <input type="number" id="hrExpandZ" step="0.01" value="0.5">
+    <div class="hint">how far current HR is from running mean, in std devs. ~0 = normal, >1 = elevated</div>
+  </div>
+
+  <div class="field">
+    <label>hrExpandResid (heart rate residual)</label>
+    <input type="number" id="hrExpandResid" step="0.1" value="3.0">
+    <div class="hint">raw difference: current HR minus expanding average. positive = above average</div>
+  </div>
+
+  <div class="field">
+    <label>hrRollVar_500 (heart rate rolling variance)</label>
+    <input type="number" id="hrRollVar_500" step="0.1" value="15.0">
+    <div class="hint">variability of HR over last 500 readings. higher = more fluctuation</div>
+  </div>
+</div>
+
+<!-- Method + Threshold -->
+<div class="panel">
+  <div class="panel-title">Ensemble Method</div>
+
+  <div class="field">
+    <label>method</label>
+    <select id="method">
+      <option value="catboost_soft">CatBoost Soft Vote</option>
+      <option value="rf_soft">Random Forest Soft Vote</option>
+      <option value="catboost_hard">CatBoost Hard Vote</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label>threshold (soft vote only)</label>
+    <div class="threshold-row">
+      <input type="range" id="threshold" min="0.1" max="0.9" step="0.05" value="0.5">
+      <span class="val" id="threshVal">0.50</span>
+    </div>
+    <div class="hint">lower = more wake predictions (higher recall), higher = fewer (higher precision)</div>
+  </div>
+
+  <button class="btn" onclick="runClassify()">CLASSIFY</button>
+</div>
+
+<!-- Result -->
+<div class="panel" id="resultPanel" style="display:none;">
+  <div class="result">
+    <div class="label" id="resultLabel">—</div>
+    <div class="meta" id="resultMeta"></div>
+  </div>
+</div>
+
+<!-- Sample Values -->
+<div class="panel">
+  <div class="panel-title">Sample Inputs (click to fill)</div>
+  <div class="samples">
+
+    <button class="sample-btn" onclick="fillSample(97.0, 0.1, 1.0, 8.0)">
+      <div class="sample-label">Deep Sleep (N2)</div>
+      <div class="sample-vals">osat=97.0 · z=0.1 · resid=1.0 · var=8.0 — low HR, stable, should predict SLEEP</div>
+    </button>
+
+    <button class="sample-btn" onclick="fillSample(98.0, -0.3, -2.5, 5.0)">
+      <div class="sample-label">REM Sleep</div>
+      <div class="sample-vals">osat=98.0 · z=-0.3 · resid=-2.5 · var=5.0 — slightly below avg HR, very stable</div>
+    </button>
+
+    <button class="sample-btn" onclick="fillSample(96.5, 1.8, 12.0, 45.0)">
+      <div class="sample-label">Waking Up</div>
+      <div class="sample-vals">osat=96.5 · z=1.8 · resid=12.0 · var=45.0 — HR spike, high variance, should predict WAKE</div>
+    </button>
+
+    <button class="sample-btn" onclick="fillSample(95.5, 2.5, 18.0, 60.0)">
+      <div class="sample-label">Fully Awake</div>
+      <div class="sample-vals">osat=95.5 · z=2.5 · resid=18.0 · var=60.0 — strong HR elevation + high variance</div>
+    </button>
+
+    <button class="sample-btn" onclick="fillSample(97.2, 0.6, 4.0, 20.0)">
+      <div class="sample-label">Borderline (ambiguous)</div>
+      <div class="sample-vals">osat=97.2 · z=0.6 · resid=4.0 · var=20.0 — could go either way, good for testing threshold</div>
+    </button>
+
+  </div>
+</div>
+
+<script>
+  document.getElementById('threshold').addEventListener('input', (e) => {
+    document.getElementById('threshVal').textContent = parseFloat(e.target.value).toFixed(2);
+  });
+
+  function fillSample(osat, z, resid, v) {
+    document.getElementById('osat').value = osat;
+    document.getElementById('hrExpandZ').value = z;
+    document.getElementById('hrExpandResid').value = resid;
+    document.getElementById('hrRollVar_500').value = v;
+  }
+
+  async function runClassify() {
+    const method = document.getElementById('method').value;
+    const body = {
+      osat: parseFloat(document.getElementById('osat').value),
+      hrExpandZ: parseFloat(document.getElementById('hrExpandZ').value),
+      hrExpandResid: parseFloat(document.getElementById('hrExpandResid').value),
+      hrRollVar_500: parseFloat(document.getElementById('hrRollVar_500').value),
+      method: method,
+    };
+
+    if (method !== "catboost_hard") {
+      body.threshold = parseFloat(document.getElementById('threshold').value);
+    }
+
+    try {
+      const r = await fetch('/api/test/classify', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      const d = await r.json();
+
+      const panel = document.getElementById('resultPanel');
+      const label = document.getElementById('resultLabel');
+      const meta = document.getElementById('resultMeta');
+
+      panel.style.display = 'block';
+      label.textContent = d.label.toUpperCase();
+      label.className = 'label ' + d.label;
+      meta.textContent = `confidence: ${d.confidence} · method: ${d.method}`;
+    } catch(e) {
+      alert('Error: ' + e.message + '\n\nAre the .pkl model files in exported_models/?');
+    }
+  }
+</script>
+</body>
+</html>

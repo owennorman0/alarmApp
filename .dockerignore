@@ -1,0 +1,8 @@
+pi/
+esp32/
+*.md
+.git
+__pycache__
+*.pyc
+instance/
+alarm.db
